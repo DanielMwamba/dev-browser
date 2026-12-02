@@ -10,11 +10,13 @@ import * as path from "node:path";
 import SKILL from "../../../skills/dev-browser/SKILL.md" with { type: "text" };
 import { EXIT_OK, EXIT_USAGE } from "../../shared/protocol.ts";
 import { VERSION } from "../../shared/version.ts";
+import { homedir } from "../../shared/paths.ts";
 
+// HOME first (then USERPROFILE): os.homedir() ignores HOME on Windows.
 const TARGETS: Record<string, string> = {
-  claude: path.join(os.homedir(), ".claude", "skills", "dev-browser"),
-  codex: path.join(os.homedir(), ".codex", "skills", "dev-browser"),
-  agents: path.join(os.homedir(), ".agents", "skills", "dev-browser"),
+  claude: path.join(homedir(), ".claude", "skills", "dev-browser"),
+  codex: path.join(homedir(), ".codex", "skills", "dev-browser"),
+  agents: path.join(homedir(), ".agents", "skills", "dev-browser"),
 };
 
 export async function installSkill(args: string[]): Promise<number> {
