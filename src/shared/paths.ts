@@ -22,7 +22,9 @@
 
 // No top-level node:* imports here: this module is on the client's hot path
 // and `node:fs`/`node:path`/`node:os` cost several ms of startup under Bun.
-// Posix-only helpers (Windows lands after 1.0).
+// Paths are handled with "/" separators on every platform. On Windows,
+// backslashes are converted to "/" and a drive ("C:/") or UNC ("//") prefix
+// counts as the root; Win32 APIs accept forward slashes.
 
 type FsModule = typeof import("node:fs");
 let fsMod: FsModule | null = null;
@@ -32,20 +34,38 @@ export function lazyFs(): FsModule {
   return fsMod;
 }
 
+export const IS_WINDOWS = process.platform === "win32";
+
+function toSlash(p: string): string {
+  return IS_WINDOWS ? p.replace(/\\/g, "/") : p;
+}
+
+/** Root prefix of an already slash-normalized path: "/", "C:/", "//" (UNC) or "" when relative. */
+function rootOf(p: string): string {
+  if (IS_WINDOWS) {
+    if (/^[A-Za-z]:\//.test(p)) return p.slice(0, 3);
+    if (p.startsWith("//")) return "//";
+  }
+  return p.startsWith("/") ? "/" : "";
+}
+
 export function joinPath(...parts: string[]): string {
   let out = "";
-  for (const part of parts) {
-    if (!part) continue;
-    if (part.startsWith("/")) out = part;
+  for (const raw of parts) {
+    if (!raw) continue;
+    const part = toSlash(raw);
+    if (rootOf(part)) out = part;
     else out = out.length === 0 || out.endsWith("/") ? out + part : out + "/" + part;
   }
   return normalizePath(out);
 }
 
-export function normalizePath(p: string): string {
-  const abs = p.startsWith("/");
+export function normalizePath(input: string): string {
+  const p = toSlash(input);
+  const root = rootOf(p);
+  const abs = root !== "";
   const segs: string[] = [];
-  for (const seg of p.split("/")) {
+  for (const seg of p.slice(root.length).split("/")) {
     if (seg === "" || seg === ".") continue;
     if (seg === "..") {
       if (segs.length > 0 && segs[segs.length - 1] !== "..") segs.pop();
@@ -55,27 +75,31 @@ export function normalizePath(p: string): string {
     segs.push(seg);
   }
   const joined = segs.join("/");
-  return abs ? "/" + joined : joined || ".";
+  return abs ? root + joined : joined || ".";
 }
 
-export function resolvePath(p: string): string {
-  if (p.startsWith("/")) return normalizePath(p);
-  return normalizePath(process.cwd() + "/" + p);
+export function resolvePath(input: string): string {
+  const p = toSlash(input);
+  if (rootOf(p)) return normalizePath(p);
+  return normalizePath(toSlash(process.cwd()) + "/" + p);
 }
 
 export function isAbsolutePath(p: string): boolean {
-  return p.startsWith("/") || /^[A-Za-z]:[\\/]/.test(p);
+  return p.startsWith("/") || /^[A-Za-z]:[\\/]/.test(p) || (IS_WINDOWS && p.startsWith("\\\\"));
 }
 
-export function basename(p: string): string {
+export function basename(input: string): string {
+  const p = toSlash(input);
   const i = p.lastIndexOf("/");
   return i >= 0 ? p.slice(i + 1) : p;
 }
 
-export function dirname(p: string): string {
+export function dirname(input: string): string {
+  const p = toSlash(input);
+  const root = rootOf(p);
   const i = p.lastIndexOf("/");
   if (i < 0) return ".";
-  if (i === 0) return "/";
+  if (i < root.length) return root;
   return p.slice(0, i);
 }
 
@@ -96,7 +120,13 @@ export function devBrowserHome(): string {
 
 export const paths = {
   home: () => devBrowserHome(),
-  socket: () => process.env.DEV_BROWSER_SOCKET || joinPath(devBrowserHome(), "daemon.sock"),
+  /**
+   * Daemon endpoint. Unix socket file on posix; on Windows a named pipe whose
+   * name is derived from the home dir, so each DEV_BROWSER_HOME gets its own daemon.
+   */
+  socket: () =>
+    process.env.DEV_BROWSER_SOCKET ||
+    (IS_WINDOWS ? "\\\\.\\pipe\\dev-browser-" + sanitizeKey(devBrowserHome().toLowerCase() + "#") : joinPath(devBrowserHome(), "daemon.sock")),
   pid: () => joinPath(devBrowserHome(), "daemon.pid"),
   lock: () => joinPath(devBrowserHome(), "daemon.lock"),
   log: () => joinPath(devBrowserHome(), "daemon.log"),
