@@ -85,7 +85,11 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<void> {
     closing = true;
     log.info("shutting down");
     releaseEndpoint();
-    // Deliberately no server.close(): Bun unlinks the listen path on close,
+    // Windows: the endpoint is a named pipe, not a file, so nothing above made
+    // it unreachable. Stop listening now so the next client spawns a fresh
+    // daemon instead of racing this one's shutdown (there is no path to unlink).
+    if (process.platform === "win32") server.close();
+    // Posix: deliberately no server.close(): Bun unlinks the listen path on close,
     // which would remove a successor daemon's socket. The path is already
     // unlinked above; process.exit() below closes the listening fd without
     // touching the filesystem.
