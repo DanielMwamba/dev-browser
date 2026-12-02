@@ -12,6 +12,9 @@ npm install -g dev-browser   # bun add -g dev-browser works too; the first run d
 dev-browser install          # only if the first run says "No Chrome found"
 ```
 
+On Windows, call it from the Bash tool (Git Bash) as below; heredocs work. In Windows PowerShell 5.1 pipe the script
+on stdin rather than `-e '...'` (5.1 strips the inner double quotes).
+
 Run `dev-browser --help` (full guide; `dev-browser help <topic>` for one section) before non-trivial work. Quick start:
 
 ```bash
