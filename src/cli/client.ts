@@ -248,6 +248,9 @@ export function spawnDaemon(): void {
   const child = Bun.spawn(args, {
     stdio: ["ignore", logFd, logFd],
     env: env as Record<string, string>,
+    // Run from the state dir, not the first caller's cwd: on Windows a process's
+    // cwd cannot be deleted or renamed, which would lock that project folder.
+    cwd: paths.home(),
     // Own session so the daemon survives this client and its terminal.
     detached: true,
     // Windows: no console window flashing up for the background daemon.
