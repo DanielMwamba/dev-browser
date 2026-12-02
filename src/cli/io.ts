@@ -55,6 +55,7 @@ export function flushAll(): void {
 }
 
 export function stdinIsTTY(): boolean {
+  if (process.platform === "win32") return !!process.stdin.isTTY;
   try {
     // bun:ffi is a builtin; dlopen of libc is ~2 ms vs ~7 ms for node:tty.
     const { dlopen, FFIType } = require("bun:ffi") as typeof import("bun:ffi");
