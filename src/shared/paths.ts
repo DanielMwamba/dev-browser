@@ -22,9 +22,9 @@
 
 // No top-level node:* imports here: this module is on the client's hot path
 // and `node:fs`/`node:path`/`node:os` cost several ms of startup under Bun.
-// Paths are handled with "/" separators on every platform. On Windows,
-// backslashes are converted to "/" and a drive ("C:/") or UNC ("//") prefix
-// counts as the root; Win32 APIs accept forward slashes.
+// Paths are processed with "/" separators. On Windows, input backslashes are
+// turned into "/", a drive ("C:/") or UNC ("//") prefix counts as the root, and
+// results come back with native "\" separators (what node:path produces).
 
 type FsModule = typeof import("node:fs");
 let fsMod: FsModule | null = null;
@@ -38,6 +38,10 @@ export const IS_WINDOWS = process.platform === "win32";
 
 function toSlash(p: string): string {
   return IS_WINDOWS ? p.replace(/\\/g, "/") : p;
+}
+
+function toNative(p: string): string {
+  return IS_WINDOWS ? p.replace(/\//g, "\\") : p;
 }
 
 /** Root prefix of an already slash-normalized path: "/", "C:/", "//" (UNC) or "" when relative. */
@@ -75,7 +79,7 @@ export function normalizePath(input: string): string {
     segs.push(seg);
   }
   const joined = segs.join("/");
-  return abs ? root + joined : joined || ".";
+  return toNative(abs ? root + joined : joined || ".");
 }
 
 export function resolvePath(input: string): string {
@@ -99,8 +103,8 @@ export function dirname(input: string): string {
   const root = rootOf(p);
   const i = p.lastIndexOf("/");
   if (i < 0) return ".";
-  if (i < root.length) return root;
-  return p.slice(0, i);
+  if (i < root.length) return toNative(root);
+  return toNative(p.slice(0, i));
 }
 
 export function homedir(): string {

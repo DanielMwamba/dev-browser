@@ -30,7 +30,7 @@ export function resolveRunPath(p: string): string {
   if (typeof p !== "string" || p.length === 0 || isAbsolutePath(p)) return p;
   const base = currentRun()?.cwd;
   if (!base) return p;
-  return base.endsWith("/") ? base + p : base + "/" + p;
+  return /[\\/]$/.test(base) ? base + p : base + "/" + p;
 }
 
 const als = new AsyncLocalStorage<ActiveRun>();
