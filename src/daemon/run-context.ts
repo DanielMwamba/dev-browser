@@ -8,6 +8,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Frame } from "../shared/protocol.ts";
+import { isAbsolutePath } from "../shared/paths.ts";
 
 /** The part of a run's gate that Puppeteer prototype patches consult (see extend.ts). */
 export interface RunGateLike {
@@ -26,7 +27,7 @@ export interface ActiveRun {
 
 /** Resolve a script-supplied file path against the calling client's cwd (absolute paths pass through). */
 export function resolveRunPath(p: string): string {
-  if (typeof p !== "string" || p.length === 0 || p.startsWith("/")) return p;
+  if (typeof p !== "string" || p.length === 0 || isAbsolutePath(p)) return p;
   const base = currentRun()?.cwd;
   if (!base) return p;
   return base.endsWith("/") ? base + p : base + "/" + p;
