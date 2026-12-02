@@ -40,6 +40,7 @@ jobs:
             name=$(echo $t | sed 's/^bun-//')
             bun run scripts/build.ts all --target $t --outfile dist/dev-browser-$name
           done
+          bun run scripts/build.ts all --target bun-windows-x64 --outfile dist/dev-browser-windows-x64.exe
           cd dist && sha256sum dev-browser-* > SHA256SUMS && cat SHA256SUMS
       - name: Smoke test linux-x64 binary
         run: |
