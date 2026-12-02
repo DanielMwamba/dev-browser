@@ -7,7 +7,7 @@ import * as net from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
 import puppeteer, { type Browser } from "puppeteer-core";
-import { makeCliEnv, type CliEnv } from "../helpers/cli.ts";
+import { daemonEndpoint, makeCliEnv, type CliEnv } from "../helpers/cli.ts";
 import { startServer, sleep, type FixtureServer } from "../helpers/server.ts";
 import { findChrome } from "../../src/shared/chrome.ts";
 import { VERSION } from "../../src/shared/version.ts";
@@ -105,7 +105,7 @@ describe("usage, version, help (no daemon needed)", () => {
     expect(r.code).toBe(0);
     const lines = r.stdout.trim().split("\n");
     expect(lines.length).toBeGreaterThanOrEqual(1);
-    expect(lines[0]).toMatch(/^(env|config|installed|system|playwright)\s+\//);
+    expect(lines[0]).toMatch(/^(env|config|installed|system|playwright)\s+(\/|[A-Za-z]:\\)/);
   });
 
   test("chrome with an unknown flag is a usage error", async () => {
@@ -143,7 +143,7 @@ describe("daemon and browser lifecycle", () => {
   test("first run spawns the daemon: pid file, socket, log", async () => {
     const r = await cli.run([...H, "-e", "'up'"]);
     expect(r).toEqual({ code: 0, stdout: "up\n", stderr: "" });
-    expect(fs.existsSync(path.join(cli.home, "daemon.sock"))).toBe(true);
+    expect(fs.existsSync(daemonEndpoint(cli.home))).toBe(true);
     const pid = Number(fs.readFileSync(path.join(cli.home, "daemon.pid"), "utf8"));
     expect(pidAlive(pid)).toBe(true);
     expect(fs.readFileSync(path.join(cli.home, "daemon.log"), "utf8")).toMatch(/listening on/);
@@ -170,7 +170,7 @@ describe("daemon and browser lifecycle", () => {
     expect(r.code).toBe(0);
     const lines = r.stdout.split("\n");
     expect(lines[0]).toMatch(new RegExp(`^daemon   pid \\d+, v${VERSION.replace(/\\./g, "\\\\.")}, up \\d+s$`));
-    expect(lines[1]).toBe(`socket   ${path.join(cli.home, "daemon.sock")}`);
+    expect(lines[1]).toBe(`socket   ${daemonEndpoint(cli.home)}`);
     expect(lines[2]).toBe(`log      ${path.join(cli.home, "daemon.log")}`);
     expect(lines[3]).toBe("runs     0 active");
     expect(lines[4]).toBe("browsers 1");
@@ -248,14 +248,15 @@ describe("daemon and browser lifecycle", () => {
     expect(map.surv).toMatch(/^[0-9A-F]{32}$/);
   });
 
-  test("killing the daemon with SIGTERM: next run spawns a fresh daemon", async () => {
+  // Windows has no signals: process.kill(pid, "SIGTERM") is a hard TerminateProcess.
+  test.skipIf(process.platform === "win32")("killing the daemon with SIGTERM: next run spawns a fresh daemon", async () => {
     const pidFile = path.join(cli.home, "daemon.pid");
     const oldPid = Number(fs.readFileSync(pidFile, "utf8"));
     expect(pidAlive(oldPid)).toBe(true);
     process.kill(oldPid, "SIGTERM");
     expect(await waitFor(() => !pidAlive(oldPid), 10_000)).toBe(true);
     // clean shutdown removes socket + pid file
-    expect(fs.existsSync(path.join(cli.home, "daemon.sock"))).toBe(false);
+    expect(fs.existsSync(daemonEndpoint(cli.home))).toBe(false);
     expect(fs.existsSync(pidFile)).toBe(false);
     const r = await cli.run([...H, "-e", "'reborn'"]);
     expect(r).toEqual({ code: 0, stdout: "reborn\n", stderr: "" });
@@ -264,12 +265,13 @@ describe("daemon and browser lifecycle", () => {
     expect(pidAlive(newPid)).toBe(true);
   });
 
-  test("SIGKILLed daemon leaves a stale socket; the client recovers", async () => {
+  // Windows: a named pipe vanishes with its process, so there is no stale endpoint to recover from.
+  test.skipIf(process.platform === "win32")("SIGKILLed daemon leaves a stale socket; the client recovers", async () => {
     const pidFile = path.join(cli.home, "daemon.pid");
     const oldPid = Number(fs.readFileSync(pidFile, "utf8"));
     process.kill(oldPid, "SIGKILL");
     expect(await waitFor(() => !pidAlive(oldPid), 10_000)).toBe(true);
-    expect(fs.existsSync(path.join(cli.home, "daemon.sock"))).toBe(true); // stale
+    expect(fs.existsSync(daemonEndpoint(cli.home))).toBe(true); // stale
     // Chrome is orphaned (still holds the profile lock); the new daemon must reclaim the profile.
     const r = await cli.run([...H, "-e", "(await browser.getPage('after-kill')).url()"]);
     expect(r).toEqual({ code: 0, stdout: "about:blank\n", stderr: "" });
@@ -353,7 +355,7 @@ describe("hung scripts", () => {
 describe("protocol: version handshake", () => {
   test("daemon answers a mismatched hello with a version error and honors shutdown", async () => {
     await cli.run(["status"]); // make sure a daemon is up
-    const sockPath = path.join(cli.home, "daemon.sock");
+    const sockPath = daemonEndpoint(cli.home);
     const pid = Number(fs.readFileSync(path.join(cli.home, "daemon.pid"), "utf8"));
     const frames: Array<Record<string, unknown>> = [];
     await new Promise<void>((resolve, reject) => {
@@ -397,7 +399,7 @@ describe("protocol: version handshake", () => {
 
   test("hello frame is the first line; a bad first frame yields a protocol error", async () => {
     await cli.run(["status"]);
-    const sockPath = path.join(cli.home, "daemon.sock");
+    const sockPath = daemonEndpoint(cli.home);
     const frames: Array<Record<string, unknown>> = [];
     await new Promise<void>((resolve, reject) => {
       const sock = net.createConnection(sockPath);
@@ -429,7 +431,7 @@ describe("protocol: version handshake", () => {
 describe("client: version mismatch recovery", () => {
   test("an old daemon is asked to exit and the request is retried on a fresh one", async () => {
     await cli.run(["stop"]);
-    const sockPath = path.join(cli.home, "daemon.sock");
+    const sockPath = daemonEndpoint(cli.home);
     expect(await waitFor(() => !fs.existsSync(sockPath), 10_000)).toBe(true);
     // Fake "old daemon": speaks the protocol but with another version.
     const seen: string[] = [];

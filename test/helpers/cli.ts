@@ -5,6 +5,25 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
+/**
+ * The daemon endpoint for a home dir: `<home>/daemon.sock` on posix, a named
+ * pipe on Windows (see paths.socket()).
+ */
+export function daemonEndpoint(home: string): string {
+  const prev = process.env.DEV_BROWSER_HOME;
+  const prevSock = process.env.DEV_BROWSER_SOCKET;
+  process.env.DEV_BROWSER_HOME = home;
+  delete process.env.DEV_BROWSER_SOCKET;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return (require("../../src/shared/paths.ts") as typeof import("../../src/shared/paths.ts")).paths.socket();
+  } finally {
+    if (prev === undefined) delete process.env.DEV_BROWSER_HOME;
+    else process.env.DEV_BROWSER_HOME = prev;
+    if (prevSock !== undefined) process.env.DEV_BROWSER_SOCKET = prevSock;
+  }
+}
+
 export interface CliResult {
   code: number;
   stdout: string;

@@ -9,7 +9,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import puppeteer, { type Browser } from "puppeteer-core";
-import { makeCliEnv, type CliEnv } from "../helpers/cli.ts";
+import { daemonEndpoint, makeCliEnv, type CliEnv } from "../helpers/cli.ts";
 import { startServer, sleep, type FixtureServer } from "../helpers/server.ts";
 import { findChrome } from "../../src/shared/chrome.ts";
 
@@ -81,8 +81,10 @@ describe("large requests (socket backpressure)", () => {
     fs.writeFileSync(file, bigScript);
     const r = await cli.run([...H, "run", file]);
     expect(r).toEqual({ code: 0, stdout: "1048576\n", stderr: "" });
-    const r2 = await cli.run([...H, "-e", `const s = ${JSON.stringify("x".repeat(100_000))}; s.length`]);
-    expect(r2).toEqual({ code: 0, stdout: "100000\n", stderr: "" });
+    // Windows caps a whole command line at 32,767 chars.
+    const n = process.platform === "win32" ? 30_000 : 100_000;
+    const r2 = await cli.run([...H, "-e", `const s = ${JSON.stringify("x".repeat(n))}; s.length`]);
+    expect(r2).toEqual({ code: 0, stdout: `${n}\n`, stderr: "" });
   }, 70_000);
 
   test("a 1 MB script through the compiled binary", async () => {
@@ -240,7 +242,7 @@ describe("daemon shutdown does not delete the successor's endpoint", () => {
       // the daemon that answered status must still own a live socket after the old one is gone
       await waitFor(() => !pidAlive(oldPid), 10_000);
       await sleep(300);
-      const sockPath = path.join(cli.home, "daemon.sock");
+      const sockPath = daemonEndpoint(cli.home);
       expect(fs.existsSync(sockPath)).toBe(true);
       const newPid = readPid(cli.home);
       expect(newPid).not.toBe(oldPid);
