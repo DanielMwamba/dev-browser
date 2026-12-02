@@ -4,7 +4,6 @@
  * With no flags: all three (non-interactive friendly).
  */
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 // @ts-ignore - text import
 import SKILL from "../../../skills/dev-browser/SKILL.md" with { type: "text" };
