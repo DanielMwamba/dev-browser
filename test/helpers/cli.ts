@@ -24,6 +24,20 @@ export function daemonEndpoint(home: string): string {
   }
 }
 
+/** rm -rf that retries while Windows still holds files (an exiting daemon or Chrome), up to ~10 s. */
+export async function rmRetry(dir: string): Promise<void> {
+  for (let i = 0; ; i++) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (i >= 100 || (code !== "EBUSY" && code !== "EPERM")) throw err;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+}
+
 export interface CliResult {
   code: number;
   stdout: string;
@@ -75,17 +89,7 @@ export function makeCliEnv(prefix = "dev-browser-test-"): CliEnv {
         /* ignore */
       }
       await new Promise((r) => setTimeout(r, 200));
-      // Windows: the exiting daemon and its Chrome hold files under home for a moment.
-      for (let i = 0; ; i++) {
-        try {
-          fs.rmSync(home, { recursive: true, force: true });
-          break;
-        } catch (err) {
-          const code = (err as NodeJS.ErrnoException).code;
-          if (i >= 100 || (code !== "EBUSY" && code !== "EPERM")) throw err;
-          await new Promise((r) => setTimeout(r, 100));
-        }
-      }
+      await rmRetry(home);
     },
   };
 }
