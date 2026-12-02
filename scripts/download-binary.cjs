@@ -48,8 +48,8 @@ function platformAsset() {
   const plat = platformMap[os.platform()];
   const arch = archMap[os.arch()];
   if (!plat || !arch) return { error: `no prebuilt binary for ${os.platform()}/${os.arch()}` };
-  if (plat === "windows") return { error: "Windows is not supported yet (planned after 1.0)" };
-  return { asset: `dev-browser-${plat}-${arch}`, plat, arch };
+  if (plat === "windows" && arch !== "x64") return { error: `no prebuilt Windows binary for ${os.arch()} (x64 only)` };
+  return { asset: `dev-browser-${plat}-${arch}${plat === "windows" ? ".exe" : ""}`, plat, arch };
 }
 
 function fetch(url, redirects = 0) {
