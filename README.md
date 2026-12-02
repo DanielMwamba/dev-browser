@@ -40,6 +40,11 @@ Copy-Item dist\dev-browser.exe "$env:USERPROFILE\.local\bin\dev-browser.exe"   #
 dev-browser install-skill --claude
 ```
 
+Windows 11 Smart App Control can block the unsigned `.exe` ("an application control policy has blocked this
+file"). Then run the checkout through the signed `bun.exe` instead, with two launchers in a folder on PATH:
+`dev-browser` (`exec bun "D:/path/to/dev-browser/src/cli/main.ts" "$@"`, for Git Bash) and `dev-browser.cmd`
+(`@bun "D:\path\to\dev-browser\src\cli\main.ts" %*`, for PowerShell and cmd).
+
 Scripts work from Git Bash heredocs (what Claude Code uses) and from PowerShell. Windows PowerShell 5.1 strips the
 double quotes inside a native `-e '...'` argument, so there pipe the script on stdin instead:
 `@' ...script... '@ | dev-browser`.
