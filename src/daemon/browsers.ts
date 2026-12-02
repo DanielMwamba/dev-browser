@@ -5,6 +5,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { execFileSync } from "node:child_process";
+import { winBrowserPidForProfile, winProcess } from "../shared/win-process.ts";
 import { createHash } from "node:crypto";
 import type { Browser, Target } from "puppeteer-core";
 import type { BrowserInfo, BrowserSourceSpec } from "../shared/protocol.ts";
@@ -435,6 +436,7 @@ function pidAlive(pid: number): boolean {
 
 /** Command line of a process, or "" when unknown. */
 export function commandLineOf(pid: number): string {
+  if (process.platform === "win32") return winProcess(pid)?.cmd ?? "";
   try {
     return fs.readFileSync(`/proc/${pid}/cmdline`, "utf8");
   } catch {
@@ -448,6 +450,7 @@ export function commandLineOf(pid: number): string {
 
 /** Parent pid of a process, or null when unknown. */
 export function parentPidOf(pid: number): number | null {
+  if (process.platform === "win32") return winProcess(pid)?.ppid ?? null;
   try {
     const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
     // "pid (comm) state ppid ..." and comm may contain spaces/parens.
@@ -467,6 +470,8 @@ export function parentPidOf(pid: number): number | null {
 
 /** Pid recorded in Chrome's `<profile>/SingletonLock -> host-pid` symlink, or null. */
 export function singletonLockPid(profileDir: string): number | null {
+  // Windows: no SingletonLock symlink, only a pid-less `lockfile`; ask WMI who runs this profile.
+  if (process.platform === "win32") return winBrowserPidForProfile(profileDir);
   try {
     const target = fs.readlinkSync(path.join(profileDir, "SingletonLock"));
     const pid = Number(target.slice(target.lastIndexOf("-") + 1));
@@ -512,7 +517,11 @@ export function classifyLockHolder(
   if (!(probe.alive ?? pidAlive)(pid)) return { kind: "stale", pid };
   if (protectedPids.has(pid)) return { kind: "ours", pid };
   const cmdline = (probe.cmdline ?? commandLineOf)(pid);
-  if (!cmdline.includes(profileDir)) return { kind: "unrelated", pid };
+  const sameProfile =
+    process.platform === "win32"
+      ? cmdline.toLowerCase().includes(profileDir.replace(/\\/g, "/").toLowerCase())
+      : cmdline.includes(profileDir);
+  if (!sameProfile) return { kind: "unrelated", pid };
   const ppid = (probe.ppid ?? parentPidOf)(pid);
   const self = probe.selfPid ?? process.pid;
   // Reparented to init (or the parent vanished): an orphan from a dead daemon.
@@ -535,7 +544,8 @@ function isAncestorOf(candidate: number, pid: number, ppidOf: (pid: number) => n
 }
 
 function clearSingletonFiles(profileDir: string): void {
-  for (const f of ["SingletonLock", "SingletonSocket", "SingletonCookie"]) {
+  // `lockfile` is Chrome's profile lock on Windows.
+  for (const f of ["SingletonLock", "SingletonSocket", "SingletonCookie", "lockfile"]) {
     try {
       fs.unlinkSync(path.join(profileDir, f));
     } catch {
