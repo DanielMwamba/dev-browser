@@ -88,7 +88,8 @@ setTimeout(() => process.exit(0), 20000);
 }
 
 describe("dev-browser chrome verifies the launch", () => {
-  test("a Chrome that exits immediately: exit 1, stderr tail shown, no port recorded", async () => {
+  // The fake Chrome is a shell script, which Windows cannot exec directly.
+  test.skipIf(process.platform === "win32")("a Chrome that exits immediately: exit 1, stderr tail shown, no port recorded", async () => {
     const exe = fakeChromeDies("chrome-dies", "Missing X server or DISPLAY", 1);
     const port = await freePort();
     const r = await chrome(["--chrome", exe, "--port", String(port)]);

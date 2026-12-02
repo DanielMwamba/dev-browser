@@ -265,7 +265,8 @@ describe("--ignore-https-errors flag", () => {
   });
 });
 
-describe("read-only DEV_BROWSER_HOME", () => {
+// chmod 0500 does not make a directory read-only on Windows.
+describe.skipIf(process.platform === "win32")("read-only DEV_BROWSER_HOME", () => {
   test("ensureHome fails fast with a clear message", () => {
     if (typeof process.getuid === "function" && process.getuid() === 0) return; // root ignores modes
     const base = tmpDir("dev-browser-ro-");

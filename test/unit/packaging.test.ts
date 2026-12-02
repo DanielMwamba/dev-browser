@@ -79,7 +79,7 @@ afterAll(async () => {
 
 describe("download-binary module", () => {
   test("platformAsset names a supported asset on this CI platform", () => {
-    expect(ASSET).toMatch(/^dev-browser-(linux|darwin)-(x64|arm64)$/);
+    expect(ASSET).toMatch(/^dev-browser-((linux|darwin)-(x64|arm64)|windows-x64.exe)$/);
   });
 
   test("default base is the GitHub release URL for package.json version", () => {
@@ -109,7 +109,8 @@ describe("download-binary module", () => {
     expect(dl.findChecksum("", ASSET)).toBeNull();
   });
 
-  test("downloads, verifies and installs the binary (mode 755, atomic)", async () => {
+  // Posix-only: file modes and executable shell shims/symlinks do not exist on Windows.
+  test.skipIf(process.platform === "win32")("downloads, verifies and installs the binary (mode 755, atomic)", async () => {
     const dest = path.join(tmp(), "bin", "dev-browser-bin");
     const logs: string[] = [];
     const r = await dl.downloadBinary({ base: goodBase, dest, log: (m) => logs.push(m) });
@@ -160,7 +161,7 @@ describe("download-binary module", () => {
   });
 });
 
-describe("relinkGlobal", () => {
+describe.skipIf(process.platform === "win32")("relinkGlobal", () => {
   /** prefix/bin/dev-browser -> prefix/lib/node_modules/dev-browser/bin/dev-browser.cjs (npm's global layout). */
   function fakeGlobal() {
     const prefix = tmp("dev-browser-prefix-");
@@ -256,7 +257,7 @@ async function runNode(
   return { code, stdout, stderr };
 }
 
-describe("bin/dev-browser.cjs shim", () => {
+describe.skipIf(process.platform === "win32")("bin/dev-browser.cjs shim", () => {
   test("self-heals: downloads the binary on first run, then runs it; second run does not download", async () => {
     const pkg = fakePackage();
     const shim = path.join(pkg, "bin/dev-browser.cjs");
@@ -323,7 +324,7 @@ describe("bin/dev-browser.cjs shim", () => {
   });
 });
 
-describe("scripts/postinstall.cjs", () => {
+describe.skipIf(process.platform === "win32")("scripts/postinstall.cjs", () => {
   test("installs from DEV_BROWSER_DOWNLOAD_BASE and does not touch a global link for a local install", async () => {
     const pkg = fakePackage();
     const prefix = tmp("dev-browser-prefix-");
@@ -401,7 +402,7 @@ describe("package.json", () => {
     expect(pkg.scripts.postinstall).toBe("node scripts/postinstall.cjs");
   });
 
-  test("npm pack --dry-run lists exactly the published files", async () => {
+  test.skipIf(process.platform === "win32")("npm pack --dry-run lists exactly the published files", async () => {
     const proc = Bun.spawn(["npm", "pack", "--dry-run", "--json", "--ignore-scripts"], {
       cwd: ROOT,
       stdout: "pipe",
