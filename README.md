@@ -25,8 +25,24 @@ npm install -g dev-browser
 dev-browser install    # only needed if dev-browser cannot find Chrome
 ```
 
-The release binary includes Bun and Puppeteer. Node is not required after installation. macOS and glibc Linux are
-supported; Windows and musl Linux are not yet supported.
+The release binary includes Bun and Puppeteer. Node is not required after installation. macOS, glibc Linux and
+Windows x64 are supported; musl Linux is not yet supported.
+
+### Windows
+
+On Windows the daemon listens on a named pipe (`\\.\pipe\dev-browser-<hash>`) instead of a Unix socket, and state
+lives in `%USERPROFILE%\.dev-browser\v1`. To build and install from a checkout (needs Bun):
+
+```powershell
+bun install
+bun run scripts/build.ts all --outfile dist/dev-browser.exe
+Copy-Item dist\dev-browser.exe "$env:USERPROFILE\.local\bin\dev-browser.exe"   # any folder on PATH
+dev-browser install-skill --claude
+```
+
+Scripts work from Git Bash heredocs (what Claude Code uses) and from PowerShell. Windows PowerShell 5.1 strips the
+double quotes inside a native `-e '...'` argument, so there pipe the script on stdin instead:
+`@' ...script... '@ | dev-browser`.
 
 Snap-packaged Chromium cannot read the default `~/.dev-browser/v1` directory. On Ubuntu, use `dev-browser install`
 or point `DEV_BROWSER_CHROME` at another Chrome binary.
