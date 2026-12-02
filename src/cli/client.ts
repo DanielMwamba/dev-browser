@@ -64,7 +64,7 @@ export function killDaemon(): boolean {
 }
 
 export function isCompiled(): boolean {
-  return typeof Bun !== "undefined" && typeof Bun.main === "string" && Bun.main.startsWith("/$bunfs/");
+  return typeof Bun !== "undefined" && typeof Bun.main === "string" && (Bun.main.startsWith("/$bunfs/") || /^[A-Za-z]:[\/]~BUN[\/]/.test(Bun.main));
 }
 
 /* ------------------------------------------------------------------ */
@@ -250,6 +250,8 @@ export function spawnDaemon(): void {
     env: env as Record<string, string>,
     // Own session so the daemon survives this client and its terminal.
     detached: true,
+    // Windows: no console window flashing up for the background daemon.
+    windowsHide: true,
   } as Parameters<typeof Bun.spawn>[1]);
   child.unref();
   fs.closeSync(logFd);
