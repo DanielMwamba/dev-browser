@@ -303,6 +303,10 @@ export function exitCodeForName(name: string): number {
 /* ------------------------------------------------------------------ */
 
 export function runCli(): void {
+  // Bun on Windows does not count some pending async work (named-pipe client
+  // sockets, file reads) as keeping the process alive, so it would exit with 0
+  // mid-request. Hold the event loop open until main() settles.
+  if (process.platform === "win32") setInterval(() => {}, 1 << 30);
   main(process.argv.slice(2)).then(
     (code) => {
       flushAll();
