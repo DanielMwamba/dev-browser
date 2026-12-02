@@ -56,7 +56,17 @@ export function makeCliEnv(prefix = "dev-browser-test-"): CliEnv {
         /* ignore */
       }
       await new Promise((r) => setTimeout(r, 200));
-      fs.rmSync(home, { recursive: true, force: true });
+      // Windows: the exiting daemon and its Chrome hold files under home for a moment.
+      for (let i = 0; ; i++) {
+        try {
+          fs.rmSync(home, { recursive: true, force: true });
+          break;
+        } catch (err) {
+          const code = (err as NodeJS.ErrnoException).code;
+          if (i >= 100 || (code !== "EBUSY" && code !== "EPERM")) throw err;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+      }
     },
   };
 }
