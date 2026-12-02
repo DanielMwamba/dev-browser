@@ -218,6 +218,10 @@ export async function chromeCommand(args: string[]): Promise<number> {
     let msg = `dev-browser chrome: Chrome exited right after launch (${how}).\n  chrome: ${exe}\n`;
     if (outcome.stderr) msg += outcome.stderr.replace(/^/gm, "  | ") + "\n";
     msg += `  full log: ${logFile}\n`;
+    if (process.platform === "win32" && outcome.exitCode === 21) {
+      // Windows Chrome hands off to the running instance and exits 21, without the posix ProcessSingleton message.
+      msg += `  hint: this profile is already in use by another Chrome (ProcessSingleton). Quit it, or use another --profile.\n`;
+    }
     if (!headless && isLinux && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
       msg += "  hint: no DISPLAY/WAYLAND_DISPLAY is set; a headed Chrome needs a display (try --headless, or xvfb-run).\n";
     }
